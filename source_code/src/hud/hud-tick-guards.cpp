@@ -118,7 +118,10 @@ static bool discover(Subjects& s){
     constexpr size_t slots[]={111,111,159};
     for(size_t i=0;i<3;++i){
         uintptr_t* table=nullptr;uintptr_t tick=0;
-        if(!read(s.objects[i],s.headers[i])||!read(s.objects[i],table)||!read(table+slots[i],tick)||tick!=base+resolvedTicks()[i])return false;
+        if(!read(s.objects[i],s.headers[i])||!read(s.objects[i],table))return false;
+        const bool slotOk=(read(table+slots[i],tick)&&tick==base+resolvedTicks()[i])||
+                          (i<2&&read(table+slots[i]+1,tick)&&tick==base+resolvedTicks()[i]);
+        if(!slotOk)return false;
     }
     return validSubjects(s)&&sample(s).valid;
 }
@@ -141,7 +144,9 @@ static void install(const Subjects& s){
     if(!read(module,dos)||dos.e_magic!=IMAGE_DOS_SIGNATURE||dos.e_lfanew<0||dos.e_lfanew>4096||
        !read(bytes(module)+dos.e_lfanew,nt)||nt.Signature!=IMAGE_NT_SIGNATURE||nt.FileHeader.Machine!=IMAGE_FILE_MACHINE_AMD64){status="pe_guard_failed";return;}
     for(size_t i=0;i<3;++i){
-        if(!resolvedTicks()[i]||!ac8_game_compatibility::code_proof(bytes(module)+resolvedTicks()[i],tickHeads[i])){status="tick_signature_guard_failed";return;}}
+        const bool proofOk=resolvedTicks()[i]&&(ac8_game_compatibility::code_proof(bytes(module)+resolvedTicks()[i],tickHeads[i])||
+                           (i==1&&ac8_game_compatibility::code_proof(bytes(module)+resolvedTicks()[i],tickHead1V2)));
+        if(!proofOk){status="tick_signature_guard_failed";return;}}
     for(size_t i=0;i<2;++i){
         if(resolvedRoutes()[i]<5||!ac8_game_compatibility::code_proof(bytes(module)+resolvedRoutes()[i]-5,routeHeads[i])){status="caller_route_guard_failed";return;}}
     subjects=s;

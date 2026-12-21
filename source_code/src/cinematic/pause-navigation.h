@@ -109,6 +109,13 @@ inline void discover(){
     if(!currentInstance||!gi||!sdk->uobject_hook->exists(currentInstance)||!sdk->uobject->is_a(currentInstance,reinterpret_cast<UEVR_UClassHandle>(gi))){
         std::lock_guard<std::mutex> guard(mutex);subjects.clear();return;
     }
+    size_t tickSlot=111;
+    if(auto hudWidget=hud?world_marker_tone::reference(hud,L"HudWidget"):nullptr;hudWidget&&sdk->uobject_hook->exists(hudWidget)){
+        const auto hudTickRva=ac8_game_compatibility::rva<0x727a270>();
+        uintptr_t hudTable=0,slotAddr=0;
+        if(hudTickRva&&world_marker_tone::read(hudWidget,hudTable)&&world_marker_tone::read(reinterpret_cast<void*>(hudTable+112*sizeof(uintptr_t)),slotAddr)&&slotAddr==base+hudTickRva)
+            tickSlot=112;
+    }
     for(const auto className:pauseClasses){
       auto klass=sdk->uobject_array->find_uobject(className);if(!klass){continue;}
       std::array<Object,256> objects{};
@@ -122,7 +129,7 @@ inline void discover(){
         // Native rendering may own visibility outside the ordinary viewport.
         // An object that is never ticked cannot trigger this guard.
 
-        uintptr_t table=0,address=0;if(!world_marker_tone::read(o,table)||!world_marker_tone::read(reinterpret_cast<void*>(table+111*sizeof(uintptr_t)),address)||address<base||!ac8_game_compatibility::contains(address,1,true))continue;
+        uintptr_t table=0,address=0;if(!world_marker_tone::read(o,table)||!world_marker_tone::read(reinterpret_cast<void*>(table+tickSlot*sizeof(uintptr_t)),address)||address<base||!ac8_game_compatibility::contains(address,1,true))continue;
         unsigned slot=0;for(;slot<hookCount;++slot)if(targets[slot]==address)break;
         if(slot==hookCount){if(hookCount>=originals.size()){continue;}MEMORY_BASIC_INFORMATION memory{};unsigned char head=0;
             if(!VirtualQuery(reinterpret_cast<void*>(address),&memory,sizeof(memory))||!(memory.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY))||!world_marker_tone::read(reinterpret_cast<void*>(address),head))continue;

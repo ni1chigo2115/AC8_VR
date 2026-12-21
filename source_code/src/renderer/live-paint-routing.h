@@ -14,7 +14,7 @@ inline void initialize_live_routing(){
     const auto table=ac8_game_compatibility::rva<0x21000000>();
     uintptr_t paint=0;
     live_bindings.enabled=table&&live_contract(wrapper_ctor_symbol,wrapper_ctor)&&live_contract(parent_detach_symbol,parent_detach)&&
-        live_contract(wrapper_paint_symbol,wrapper_paint)&&live_contract(geometry_size_symbol,geometry_size)&&live_contract(geometry_transform_symbol,geometry_transform)&&
+        (live_contract(wrapper_paint_symbol,wrapper_paint)||live_contract(wrapper_paint_symbol,wrapper_paint_v2))&&live_contract(geometry_size_symbol,geometry_size)&&live_contract(geometry_transform_symbol,geometry_transform)&&
         pointer_field(image_base+table+0x238,paint)&&paint==image_base+ac8_game_compatibility::rva<0x20020000>();
     live_bindings.object_widget_table=image_base+table;
     glow_routing_mode::prepaint_ready.store(live_bindings.enabled,std::memory_order_release);
