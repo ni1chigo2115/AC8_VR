@@ -1,0 +1,29 @@
+name: build
+on:
+  push:
+    paths: ['source_code/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build plugins with MSVC
+        shell: pwsh
+        working-directory: source_code
+        run: ./build.ps1
+      - name: List output with hashes
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem source_code/build/package/plugins -Recurse -File)
+          "$($files.Count) files"
+          $files | Where-Object Extension -in '.dll','.json' | Get-FileHash | Format-List
+          Get-FileHash source_code/build/package/plugins/AC8_VR-Features.bin | Format-List
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AC8_VR-plugins
+          path: source_code/build/package/plugins
+          if-no-files-found: error
