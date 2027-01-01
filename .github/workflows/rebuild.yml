@@ -1,0 +1,62 @@
+name: rebuild-standalone-vrport
+on: [push]
+permissions:
+  contents: read
+env:
+  RELEASE_SHA256: 1ed0264357973283cbe05cd764f6683145b639a4ca663b1ba6bca3dd75cf3c28
+jobs:
+  rebuild:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v7
+        with:
+          repository: ithinkimacooldude/ac8-standalone-vrport
+          ref: 86eb36e83530d47da2acab9b5ece2bdc416b6bfa
+          path: src
+          persist-credentials: false
+      - name: Build from source
+        working-directory: src
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File package.ps1
+      - name: Record toolchain
+        run: |
+          git -C src/build/_deps/openxr-src log -1 --format='OpenXR-SDK %H %D'
+          Select-String -Path src/build/CMakeCache.txt -Pattern 'CMAKE_CXX_COMPILER:|CMAKE_LINKER:|CMAKE_MT:' | ForEach-Object Line
+      - name: Get the published release without running it
+        run: |
+          Invoke-WebRequest https://github.com/ithinkimacooldude/ac8-standalone-vrport/releases/download/v1.0.0/AC8-VR-1.0.0.zip -OutFile release.zip
+          $h = (Get-FileHash release.zip).Hash
+          if ($h -ne $env:RELEASE_SHA256) { throw "Unexpected release hash $h" }
+          Expand-Archive release.zip release
+      - name: Compare
+        run: |
+          pip install -q pefile capstone
+          python tools/compare.py release/AC8-VR-1.0.0 src/dist/AC8-VR-1.0.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AC8-VR-1.0.0-rebuilt
+          path: src/dist/AC8-VR-1.0.0
+          if-no-files-found: error
+      - name: Scan with Microsoft Defender
+        if: always()
+        continue-on-error: true
+        run: |
+          Get-Service WinDefend | Format-List Name, Status, StartType
+          try { Update-MpSignature -ErrorAction Stop } catch { "signature update: $_" }
+          try { Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated } catch { "status: $_" }
+          # The harmless EICAR test file shows whether the scanner works at all.
+          $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          New-Item -ItemType Directory control | Out-Null
+          [IO.File]::WriteAllText("$pwd\control\eicar.com", $eicar)
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          foreach ($d in 'control', 'release.zip', 'release', 'src\dist') {
+            "===== $d"
+            & $mp -Scan -ScanType 3 -File "$pwd\$d" -DisableRemediation
+            "exit $LASTEXITCODE"
+          }
+          exit 0
