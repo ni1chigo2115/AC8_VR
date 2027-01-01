@@ -12,6 +12,8 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with: {persist-credentials: false}
       - uses: actions/checkout@v7
@@ -20,9 +22,28 @@ jobs:
           ref: 86eb36e83530d47da2acab9b5ece2bdc416b6bfa
           path: src
           persist-credentials: false
+      - name: Install the MSVC 14.51 toolset the release was linked with
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Get-ChildItem "$vs\VC\Tools\MSVC" | ForEach-Object Name
+          Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" | ForEach-Object Name
+          $ids = Get-ChildItem "$env:ProgramData\Microsoft\VisualStudio\Packages\_Instances\*\catalog.json" | ForEach-Object {
+            [regex]::Matches([IO.File]::ReadAllText($_), 'Microsoft\.VisualStudio\.Component\.VC\.14\.5[0-9.]*x86\.x64') } | ForEach-Object Value | Sort-Object -Unique
+          "components: $ids"
+          $id = $ids | Where-Object { $_ -like '*.VC.14.51.*' } | Select-Object -First 1
+          if (-not $id) { $id = 'Microsoft.VisualStudio.Component.VC.14.51.x86.x64' }
+          "using $id"
+          $p = Start-Process "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe" -ArgumentList "modify --installPath `"$vs`" --add $id --quiet --norestart --nocache" -Wait -PassThru
+          "installer exit $($p.ExitCode)"
+          Get-ChildItem "$vs\VC\Tools\MSVC" | ForEach-Object Name
+          if (-not (Test-Path "$vs\VC\Tools\MSVC\14.51*")) { throw 'MSVC 14.51 is not available' }
       - name: Build from source
         working-directory: src
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File package.ps1
+        run: |
+          # Only the compiler version is selected; the sources stay as published.
+          (Get-Content build.ps1 -Raw).Replace('vcvars64.bat`"', 'vcvars64.bat`" -vcvars_ver=14.51') | Set-Content build.ps1 -NoNewline
+          git diff --stat
+          powershell -NoProfile -ExecutionPolicy Bypass -File package.ps1
       - name: Record toolchain
         run: |
           git -C src/build/_deps/openxr-src log -1 --format='OpenXR-SDK %H %D'
