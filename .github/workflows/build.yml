@@ -1,0 +1,28 @@
+name: build
+on:
+  push:
+    paths: ['source_code/**', '.github/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build plugins with MSVC
+        shell: pwsh
+        working-directory: source_code
+        run: ./build.ps1
+      - name: Check output
+        shell: pwsh
+        run: |
+          python .github/scripts/check_build.py source_code/build/package/plugins plugins source_code/src/backend/native-resolution-recipes.h
+          if ($LASTEXITCODE -ne 0) { throw 'Build check failed' }
+          Get-ChildItem source_code/build/package/plugins -File | Get-FileHash | Format-List
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AC8_VR-plugins
+          path: source_code/build/package
+          if-no-files-found: error
