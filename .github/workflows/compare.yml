@@ -1,0 +1,26 @@
+name: compare-dll
+on:
+  push:
+    paths: ['.github/workflows/compare.yml', 'tools/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - name: Get the rebuilt files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 53136445798 -n AC8-VR-1.0.0-rebuilt -D rebuilt
+      - name: Get the published release
+        run: |
+          curl -sSfLo release.zip https://github.com/ithinkimacooldude/ac8-standalone-vrport/releases/download/v1.0.0/AC8-VR-1.0.0.zip
+          echo "1ed0264357973283cbe05cd764f6683145b639a4ca663b1ba6bca3dd75cf3c28  release.zip" | sha256sum -c
+          python3 -I -c "import zipfile; open('release.dll','wb').write(next(z.read(n) for z in [zipfile.ZipFile('release.zip')] for n in z.namelist() if n.endswith('dinput8.dll')))"
+      - run: |
+          pip install -q pefile capstone
+          python3 tools/compare_dll.py release.dll rebuilt/dinput8.dll

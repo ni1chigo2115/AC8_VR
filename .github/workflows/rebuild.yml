@@ -1,5 +1,7 @@
 name: rebuild-standalone-vrport
-on: [push]
+on:
+  push:
+    paths: ['.github/workflows/rebuild.yml']
 permissions:
   contents: read
 env:
